@@ -68,8 +68,8 @@ const files = app.vault.getMarkdownFiles()
   .filter(f => f.path.startsWith(`${ROOT}/`) && !isBlocked(f.path))
   .sort((a, b) => a.basename.localeCompare(b.basename));
 
-// ── ترتیب دستی امروز (جدا از فایل‌های پروژه، تو پوشه‌ی 🎯 Today) ──
-const ORDER_PATH = "☕/🎯 Today.md";
+// ── ترتیب دستی امروز (جدا از فایل‌های پروژه، تو پوشه‌ی 📋 Order) ──
+const ORDER_PATH = "☕/📋 Order.md";
 
 const key = t => `${t.path}::${t.text.split("\n")[0].trim()}`;
 let order = [];
@@ -81,11 +81,17 @@ try {
 if (!Array.isArray(order)) order = [];
 if (!ORDER_PATH) new Notice("Folder '🎯 Today' not found: manual order won't be saved");
 
+const isNear = x => {
+  const d = date(x);
+  const n = d ? dayNum(d) - todayNum : -1;
+  return n === 0 || n === 1;
+};
 const saveOrder = async () => {
-  const live = new Set(tasks.filter(x => date(x) === today).map(key));
+  const live = new Set(tasks.filter(isNear).map(key));
+  
   order = order.filter(k => live.has(k));
   if (!ORDER_PATH) return;
-  const text = "# Today order\n\nWritten by Today.md. Don't edit by hand.\n\n```json\n"
+  const text = "# Tasks Order\n\nWritten by 📅 Calendar.md. Don't edit by hand.\n\n```json\n"
     + JSON.stringify(order, null, 1) + "\n```\n";
   try {
     const f = app.vault.getAbstractFileByPath(ORDER_PATH);
@@ -98,7 +104,7 @@ const sortToday = list => {
   return [...list].sort((a, b) => (pos.get(key(a)) ?? 1e9) - (pos.get(key(b)) ?? 1e9));
 };
 const move = (t, other) => {
-  const full = sortToday(tasks.filter(x => date(x) === today));
+  const full = sortToday(tasks.filter(isNear));
   const i = full.indexOf(t), j = full.indexOf(other);
   if (i < 0 || j < 0) return;
   [full[i], full[j]] = [full[j], full[i]];
@@ -390,8 +396,9 @@ const draw = () => {
     const diff = dayNum(d) - todayNum;
     const prefix = diff < 0 ? "⏰ Over Due - " : diff === 0 ? "🎯 Today - "
       : diff === 1 ? "🌅 Tomorrow - " : "🗓️ ";
-    card(`${prefix}${nice(d)}`, diff === 0 ? sortToday(day) : day,
-      diff <= 0 && day.some(t => !t.completed), diff > 0, "", diff === 0);
+    const near = diff === 0 || diff === 1;
+    card(`${prefix}${nice(d)}`, near ? sortToday(day) : day,
+      diff <= 0 && day.some(t => !t.completed), diff > 1, "", near);
   }
 
   const noDate = shown.filter(t => !date(t));

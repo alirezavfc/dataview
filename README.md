@@ -19,7 +19,7 @@ Dates use the Persian (Jalali) calendar, with weekday names in English.
 ☕/
 ├── 📅 Calendar.md
 ├── 🌀 Last Date.md
-├── 🎯 Today/            ← manual task order is saved here (Order.md)
+├── 🎯 📋 Order.md            ← manual task order is saved here
 └── Projects/
     ├── 👤 Persona.md
     ├── ⚰️ JS.md
@@ -41,8 +41,7 @@ Dates use the Persian (Jalali) calendar, with weekday names in English.
    ```js
    const DEFAULT = `${ROOT}/_ 🎪 Other.md`;
    ```
-6. Create a folder named exactly `🎯 Today` anywhere in your vault.
-   The Calendar script finds it by name and saves your manual order in `🎯 Today/Order.md`.
+6. The Calendar script finds it by name and saves your manual order in `📋 Order`.
 
 ## Task format
 
