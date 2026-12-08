@@ -149,6 +149,7 @@ root.createEl("style", { text: `
   .today-ui .task input[type="checkbox"] { flex-shrink: 0; }
   .today-ui .text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
   .today-ui .text p { margin: 0; }
+    .today-ui .ago { font-size: 0.85em; color: var(--text-muted); margin-inline-start: 8px; }
   .today-ui .mv { padding: 2px 8px; height: auto; font-size: 0.75em; }
   .today-ui .done { opacity: 0.5; }
   .today-ui .edit { flex: 1 1 100%; min-height: 40px; font-size: 16px; }
@@ -342,7 +343,7 @@ const taskRow = (t, parent, mv) => {
 };
 
 // ── کارت ──
-const card = (title, items, open, grouped, extra = "", sortable = false) => {
+const card = (title, items, open, grouped, extra = "", sortable = false, badge = "") => {
   const left = items.filter(t => !t.completed).length;
   const percent = Math.floor((items.length - left) / items.length * 100);
 
@@ -356,6 +357,7 @@ const card = (title, items, open, grouped, extra = "", sortable = false) => {
 
   const head = box.createEl("summary");
   head.createEl("span", { text: title, cls: "date" });
+ if (badge) head.createEl("span", { text: `· ${badge}`, cls: "ago" });
   const info = head.createEl("div", { cls: "info" });
   info.createEl("span", { text: `${left} of ${items.length} left` });
   info.createEl("span", { text: `${percent}%`,
@@ -397,8 +399,10 @@ const draw = () => {
     const prefix = diff < 0 ? "⏰ Over Due - " : diff === 0 ? "🎯 Today - "
       : diff === 1 ? "🌅 Tomorrow - " : "🗓️ ";
     const near = diff === 0 || diff === 1;
+    const n = Math.abs(diff);
+    const badge = diff === 0 ? "" : `${n} day${n === 1 ? "" : "s"} ${diff < 0 ? "overdue" : "left"}`;
     card(`${prefix}${nice(d)}`, near ? sortToday(day) : day,
-      diff <= 0 && day.some(t => !t.completed), diff > 1, "", near);
+      diff <= 0 && day.some(t => !t.completed), diff > 1, "", near, badge);
   }
 
   const noDate = shown.filter(t => !date(t));
