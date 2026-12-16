@@ -1,6 +1,7 @@
 
 const ROOT = "☕/Projects";
 const DEFAULT = `${ROOT}/_ 🎪 Other.md`;
+const MILESTONE_PATH = "☕/🚩 Milestone.md";
 
 const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-persian",
   { year: "numeric", month: "2-digit", day: "2-digit" })
@@ -68,6 +69,40 @@ const setVisual = t => t.visual = t.text
   .replace(/\bB([1-5])\b/gi, "📦 $1");
   
 tasks.forEach(setVisual);
+
+// ── Milestones: data is stored in ☕/🚩 Milestone.md ──
+const parseMilestoneLine = (raw, line) => {
+  const bullet = raw.match(/^(\s*[-*+]\s+)(.+)$/);
+  if (!bullet) return null;
+
+  const content = bullet[2].trim();
+  const dateMatch = content.match(/\bD(\d{4}-\d{2}-\d{2})\b/i);
+  const milestoneDate = dateMatch?.[1] ?? null;
+  const title = content
+    .replace(dateMatch?.[0] ?? "", "")
+    .replace(/^[\s|—–:-]+/, "")
+    .replace(/[\s|—–:-]+$/, "")
+    .trim();
+
+  if (!title) return null;
+  return { line, raw, date: milestoneDate, title };
+};
+
+const readMilestones = async () => {
+  const file = app.vault.getAbstractFileByPath(MILESTONE_PATH);
+  if (!file) return [];
+  const content = await app.vault.read(file);
+  return content.split(/\r?\n/)
+    .map((line, index) => parseMilestoneLine(line, index))
+    .filter(Boolean)
+    .sort((a, b) => {
+      const dateA = a.date ?? "9999-99-99";
+      const dateB = b.date ?? "9999-99-99";
+      return dateA.localeCompare(dateB) || a.title.localeCompare(b.title);
+    });
+};
+
+let milestones = await readMilestones();
 
 const files = app.vault.getMarkdownFiles()
   .filter(f => f.path.startsWith(`${ROOT}/`) && !isBlocked(f.path))
@@ -157,6 +192,39 @@ root.createEl("style", { text: `
     .today-ui .ago { font-size: 0.85em; color: var(--text-muted); margin-inline-start: 8px; }
   .today-ui .mv { padding: 2px 8px; height: auto; font-size: 0.75em; }
   .today-ui .done { opacity: 0.5; }
+  /* Milestones stay visible inside summary, even when the date card is collapsed. */
+  .today-ui .milestone-list { display: grid; gap: 8px; margin: 12px 0 10px; }
+  .today-ui .milestone-row { display: flex; flex-wrap: wrap; align-items: center;
+    gap: 10px; padding: 12px 14px; margin: 0;
+    border: 1px solid var(--interactive-accent);
+    border-inline-start: 6px solid var(--interactive-accent);
+    border-radius: 10px;
+    background: var(--background-primary-alt);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12); }
+  .today-ui .milestone-flag { font-size: 1.35em; line-height: 1; flex-shrink: 0; }
+  .today-ui .milestone-tag { font-size: 0.68em; font-weight: 800;
+    letter-spacing: 0.08em; color: var(--text-on-accent);
+    background: var(--interactive-accent); border-radius: 5px;
+    padding: 4px 7px; flex-shrink: 0; }
+  .today-ui .milestone-title { flex: 1 1 180px; min-width: 0;
+    font-size: 1.02em; line-height: 1.45; font-weight: 750;
+    color: var(--text-normal); overflow-wrap: anywhere; }
+  .today-ui .milestone-actions { display: flex; gap: 5px; margin-inline-start: auto; }
+  .today-ui .milestone-actions button, .today-ui .milestone-add {
+    height: auto; padding: 4px 9px; font-size: 0.8em; }
+  .today-ui .milestone-add { display: block; width: fit-content; margin: 5px 0 10px; }
+  .today-ui .milestone-global-editor { margin-bottom: 14px; }
+  .today-ui .milestone-editor { display: grid; grid-template-columns: minmax(0, 1fr) 180px;
+    gap: 7px; padding: 10px; margin: 8px 0;
+    border: 1px dashed var(--background-modifier-border); border-radius: 8px; }
+  @media (max-width: 550px) {
+    .today-ui .milestone-editor { grid-template-columns: 1fr; }
+  }
+  .today-ui .milestone-editor input { min-width: 0; min-height: 40px; }
+  .today-ui .milestone-editor .milestone-editor-title { grid-column: 1 / -1; }
+  .today-ui .milestone-editor-actions { grid-column: 1 / -1;
+    display: flex; flex-wrap: wrap; gap: 7px; }
+  .today-ui .milestone-editor-actions button { height: auto; padding: 5px 12px; }
   .today-ui .edit { flex: 1 1 100%; min-height: 40px; font-size: 16px; }
   .today-ui .form button {
   width: auto;
@@ -206,6 +274,111 @@ const normalizeDates = text => {
     .replace(/\b([DL])(\d{4})(\d{2})(\d{2})\b/g,
       (_, letter, year, month, day) => `${letter}${year}-${month}-${day}`)
       .replace(/\bb([1-5])\b/gi, "📦 $1");
+};
+
+const milestonePayload = (dateValue, title) =>
+  dateValue ? `D${dateValue} — ${title}` : title;
+
+const saveMilestone = async (target, dateValue, title) => {
+  try {
+    let file = app.vault.getAbstractFileByPath(MILESTONE_PATH);
+    if (!file) {
+      if (target) throw new Error("Milestone file was not found");
+      file = await app.vault.create(MILESTONE_PATH, "# 🚩 Milestones\n\n");
+    }
+
+    let changed = false;
+    await app.vault.process(file, content => {
+      const lines = content.split(/\r?\n/);
+
+      if (target) {
+        let index = target.line;
+        if (lines[index] !== target.raw) index = lines.indexOf(target.raw);
+        if (index < 0) throw new Error("Milestone line changed. Refresh Calendar and try again.");
+
+        if (title === null) {
+          lines.splice(index, 1);
+        } else {
+          const prefix = lines[index].match(/^(\s*[-*+]\s+)/)?.[1] ?? "- ";
+          lines[index] = `${prefix}${milestonePayload(dateValue, title)}`;
+        }
+        changed = true;
+      } else {
+        while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+        if (lines.length) lines.push("");
+        lines.push(`- ${milestonePayload(dateValue, title)}`);
+        changed = true;
+      }
+
+      return `${lines.join("\n").replace(/\n*$/, "\n")}`;
+    });
+
+    if (!changed) return false;
+    milestones = await readMilestones();
+    draw();
+    app.commands.executeCommandById("dataview:dataview-force-refresh-views");
+    return true;
+  } catch (e) {
+    new Notice(`Milestone not saved: ${e.message}`);
+    return false;
+  }
+};
+
+const milestoneEditor = (parent, target = null, defaultDate = null) => {
+  const panel = parent.createEl("div", { cls: "milestone-editor" });
+  panel.addEventListener("click", e => e.stopPropagation());
+  const titleInput = panel.createEl("input", {
+    cls: "milestone-editor-title",
+    attr: { type: "text", dir: "auto", placeholder: "Milestone title..." }
+  });
+  const dateInput = panel.createEl("input", {
+    attr: { type: "text", placeholder: "Jalali date (optional)" }
+  });
+  titleInput.value = target?.title ?? "";
+  dateInput.value = target?.date ?? defaultDate ?? "";
+  titleInput.focus();
+
+  const actions = panel.createEl("div", { cls: "milestone-editor-actions" });
+  const saveButton = actions.createEl("button", { text: "Save", cls: "mod-cta" });
+  actions.createEl("button", { text: "Cancel" }).onclick = () => {
+    panel.remove();
+    if (parent.classList.contains("milestone-global-editor")) parent.remove();
+    else draw();
+  };
+
+  const commit = async () => {
+    const title = titleInput.value.trim();
+    if (!title) return new Notice("Milestone title is empty");
+
+    const rawDate = dateInput.value.trim();
+    let normalizedDate = null;
+    if (rawDate) {
+      const dateInputValue = /^D/i.test(rawDate) ? rawDate : `D${rawDate}`;
+      const normalized = normalizeDates(dateInputValue);
+      const match = normalized.match(/\bD(\d{4}-\d{2}-\d{2})\b/);
+      if (!match) return new Notice("Use a date like 1405-10-20, DToday, or leave it empty");
+      normalizedDate = match[1];
+    }
+
+    saveButton.disabled = true;
+    const saved = await saveMilestone(target, normalizedDate, title);
+    if (saved) {
+      panel.remove();
+      if (parent.classList.contains("milestone-global-editor")) parent.remove();
+    } else {
+      saveButton.disabled = false;
+    }
+  };
+
+  saveButton.onclick = commit;
+  titleInput.onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commit(); }
+    if (e.key === "Escape") panel.remove();
+  };
+  dateInput.onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); commit(); }
+    if (e.key === "Escape") panel.remove();
+  };
 };
 
 // ── افزودن تسک ──
@@ -280,6 +453,12 @@ let cards = [];
 const allOpen = () => cards.length > 0 && cards.every(b => b.open);
 const toolbar = root.createEl("div", { cls: "toolbar" });
 const toggleAll = toolbar.createEl("button", { cls: "pill" });
+const quickMilestone = toolbar.createEl("button", { text: "+ Milestone", cls: "pill" });
+quickMilestone.onclick = () => {
+  if (root.querySelector(".milestone-global-editor")) return;
+  const wrapper = root.createEl("div", { cls: "milestone-global-editor" });
+  milestoneEditor(wrapper, null, null);
+};
 const syncToggle = () => toggleAll.setText(allOpen() ? "🔼 Collapse all" : "🔽 Expand all");
 toggleAll.onclick = () => {
   const open = !allOpen();
@@ -392,10 +571,11 @@ const taskRow = (t, parent, mv) => {
   };
 };
 
-// ── کارت ──
-const card = (title, items, open, grouped, extra = "", sortable = false, badge = "") => {
+// ── کارت تاریخ و Milestone ──
+const card = (title, items, open, grouped, extra = "", sortable = false,
+  badge = "", dayMilestones = [], milestoneDate = null) => {
   const left = items.filter(t => !t.completed).length;
-  const percent = Math.floor((items.length - left) / items.length * 100);
+  const percent = items.length ? Math.floor((items.length - left) / items.length * 100) : 0;
 
   const box = body.createEl("details", { cls: `card ${extra}` });
   box.open = search.value ? true : window.todayOpen?.[title] ?? open;
@@ -407,13 +587,53 @@ const card = (title, items, open, grouped, extra = "", sortable = false, badge =
 
   const head = box.createEl("summary");
   head.createEl("span", { text: title, cls: "date" });
- if (badge) head.createEl("span", { text: `· ${badge}`, cls: "ago" });
-  const info = head.createEl("div", { cls: "info" });
-  info.createEl("span", { text: `${left} of ${items.length} left` });
-  info.createEl("span", { text: `${percent}%`,
-    attr: { style: `color: ${color(percent)}; font-weight: 600;` } });
-  head.createEl("div", { cls: "track" }).createEl("div", { cls: "fill",
-    attr: { style: `width: ${percent}%; background: ${color(percent)};` } });
+  if (badge) head.createEl("span", { text: `· ${badge}`, cls: "ago" });
+
+  const renderMilestone = (milestone, parent) => {
+    const row = parent.createEl("div", { cls: "milestone-row" });
+    row.createEl("span", { text: "🚩", cls: "milestone-flag", attr: { "aria-hidden": "true" } });
+    row.createEl("span", { text: "MILESTONE", cls: "milestone-tag" });
+    row.createEl("div", { text: milestone.title, cls: "milestone-title",
+      attr: { dir: "auto" } });
+    const actions = row.createEl("div", { cls: "milestone-actions" });
+    actions.createEl("button", { text: "✏️", attr: { title: "Edit milestone" } }).onclick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      row.empty();
+      milestoneEditor(row, milestone, milestoneDate);
+    };
+    actions.createEl("button", { text: "🗑️", attr: { title: "Delete milestone" } }).onclick = e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (confirm(`Delete milestone “${milestone.title}”?`))
+        saveMilestone(milestone, null, null);
+    };
+  };
+
+  // Put milestones inside <summary>: they remain visible while the task list is collapsed.
+  if (dayMilestones.length) {
+    const holder = head.createEl("div", { cls: "milestone-list" });
+    dayMilestones.forEach(milestone => renderMilestone(milestone, holder));
+  }
+
+  const addMilestone = head.createEl("button", {
+    text: "+ Add milestone", cls: "milestone-add"
+  });
+  addMilestone.onclick = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (head.querySelector(".milestone-editor")) return;
+    milestoneEditor(head, null, milestoneDate);
+  };
+
+  if (items.length) {
+    const info = head.createEl("div", { cls: "info" });
+    info.createEl("span", { text: `${left} of ${items.length} left` });
+    info.createEl("span", { text: `${percent}%`,
+      attr: { style: `color: ${color(percent)}; font-weight: 600;` } });
+    head.createEl("div", { cls: "track" }).createEl("div", { cls: "fill",
+      attr: { style: `width: ${percent}%; background: ${color(percent)};` } });
+  }
 
   const render = list => {
     const holder = box.createEl("div");
@@ -423,7 +643,10 @@ const card = (title, items, open, grouped, extra = "", sortable = false, badge =
     }));
   };
 
-  if (!grouped) return render(items);
+  if (!items.length || !grouped) {
+    if (items.length) render(items);
+    return;
+  }
 
   for (const name of [...new Set(items.map(project))].sort()) {
     const list = items.filter(t => project(t) === name);
@@ -439,12 +662,19 @@ const draw = () => {
   body.empty();
   cards = [];
 
+  const query = search.value.trim().toLowerCase();
   const shown = tasks.filter(t => (!selected.size || selected.has(project(t)))
-    && t.text.toLowerCase().includes(search.value.trim().toLowerCase()));
-  if (!shown.length) body.createEl("div", { text: "No tasks" });
+    && t.text.toLowerCase().includes(query));
+  const shownMilestones = milestones.filter(m => !query || m.title.toLowerCase().includes(query));
 
-  for (const d of [...new Set(shown.map(date).filter(Boolean))].sort()) {
+  const dates = [...new Set([
+    ...shown.map(date).filter(Boolean),
+    ...shownMilestones.map(m => m.date).filter(Boolean)
+  ])].sort();
+
+  for (const d of dates) {
     const day = shown.filter(t => date(t) === d);
+    const dayMilestones = shownMilestones.filter(m => m.date === d);
     const diff = dayNum(d) - todayNum;
     const prefix = diff < 0 ? "⏰ Over Due - " : diff === 0 ? "🎯 Today - "
       : diff === 1 ? "🌅 Tomorrow - " : "🗓️ ";
@@ -452,11 +682,18 @@ const draw = () => {
     const n = Math.abs(diff);
     const badge = diff === 0 ? "" : `${n} day${n === 1 ? "" : "s"} ${diff < 0 ? "overdue" : "left"}`;
     card(`${prefix}${nice(d)}`, near ? sortToday(day) : day,
-      diff <= 0 && day.some(t => !t.completed), diff > 1, "", near, badge);
+      diff <= 0 && (day.some(t => !t.completed) || dayMilestones.length > 0),
+      diff > 1, "", near, badge, dayMilestones, d);
   }
 
   const noDate = shown.filter(t => !date(t));
-  if (noDate.length) card("🔮 No Date", noDate, false, true, "nodate");
+  const noDateMilestones = shownMilestones.filter(m => !m.date);
+  if (noDate.length || noDateMilestones.length)
+    card("🔮 No Date", noDate, false, true, "nodate", false, "", noDateMilestones, null);
+
+  if (!dates.length && !noDate.length && !noDateMilestones.length)
+    body.createEl("div", { text: "No tasks or milestones" });
+
   syncToggle();
 };
 
