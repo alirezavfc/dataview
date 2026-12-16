@@ -164,6 +164,48 @@ root.createEl("style", { text: `
 }
 `});
 
+const normalizeDates = text => {
+  const nextDay = (d, days) => {
+    const n = dayNum(d) + days;
+    const date = new Date(n * 864e5);
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US-u-ca-persian", {
+        timeZone: "UTC",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(date).map(x => [x.type, x.value])
+    );
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  };
+
+  const nextMonth = d => {
+    let [y, m, day] = d.split("-").map(Number);
+    if (++m > 12) { m = 1; y++; }
+
+    const first = `${y}-${String(m).padStart(2, "0")}-01`;
+    const following = m === 12
+      ? `${y + 1}-01-01`
+      : `${y}-${String(m + 1).padStart(2, "0")}-01`;
+    const lastDay = dayNum(following) - dayNum(first);
+
+    return `${y}-${String(m).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+  };
+
+  return text
+    .replace(/\bD(Today|Tomorrow|NextWeek|NextMonth)\b/gi, (_, value) => {
+      switch (value.toLowerCase()) {
+        case "today": return `D${today}`;
+        case "tomorrow": return `D${nextDay(today, 1)}`;
+        case "nextweek": return `D${nextDay(today, 7)}`;
+        case "nextmonth": return `D${nextMonth(today)}`;
+      }
+    })
+    .replace(/\b([dlc])(?=\d)/gi, (_, letter) => letter.toUpperCase())
+    .replace(/\b([DL])(\d{4})(\d{2})(\d{2})\b/g,
+      (_, letter, year, month, day) => `${letter}${year}-${month}-${day}`);
+};
+
 // ── افزودن تسک ──
 const NEW = "__new__";
 const form = root.createEl("div", { cls: "form" });
@@ -183,7 +225,7 @@ toggle();
 
 
 button.onclick = async () => {
-const name = nameInput.value.trim();
+const name = normalizeDates(nameInput.value.trim());
 if (!name) return new Notice("Write a task name");
 
   let path = select.value;
