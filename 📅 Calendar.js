@@ -60,8 +60,12 @@ const isBlocked = path => path.split("/").slice(0, -1)
 let tasks = dv.pages(`"${ROOT}"`).file.tasks.array()
   .filter(t => t.text.trim() && !isBlocked(t.path));
 const setVisual = t => t.visual = t.text
+  .replace(/\bL(\d{4}-\d{2}-\d{2})/, (_, d) =>
+    `🌀 ${d.slice(8)} ${months[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`)
   .replace(/\s*\bD\d{4}-\d{2}-\d{2}/, "")
+  .replace(/\bP(\d+)\b/, "🎚️$1")
   .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
+  
 tasks.forEach(setVisual);
 
 const files = app.vault.getMarkdownFiles()
@@ -153,6 +157,11 @@ root.createEl("style", { text: `
   .today-ui .mv { padding: 2px 8px; height: auto; font-size: 0.75em; }
   .today-ui .done { opacity: 0.5; }
   .today-ui .edit { flex: 1 1 100%; min-height: 40px; font-size: 16px; }
+  .today-ui .form button {
+  width: auto;
+  min-width: 70px;
+  padding: 0 12px;
+}
 `});
 
 // ── افزودن تسک ──
@@ -160,25 +169,22 @@ const NEW = "__new__";
 const form = root.createEl("div", { cls: "form" });
 const nameInput = form.createEl("input",
   { cls: "wide", attr: { type: "text", placeholder: "New task..." } });
-const select = form.createEl("select", { cls: "wide" });
+const select = form.createEl("select");
 files.forEach(f => select.createEl("option", { text: f.basename, value: f.path }));
 select.createEl("option", { text: "➕ New project...", value: NEW });
 select.value = files.some(f => f.path === DEFAULT) ? DEFAULT : files[0]?.path ?? NEW;
+const button = form.createEl("button", { text: "+ Add", cls: "mod-cta" });
 const projectInput = form.createEl("input",
   { cls: "wide", attr: { type: "text", placeholder: "Project name, e.g. 🚀 Portfolio" } });
 const toggle = () => projectInput.style.display = select.value === NEW ? "" : "none";
 select.onchange = toggle;
 toggle();
-const dateInput = form.createEl("input",
-  { attr: { type: "text", placeholder: "No date" } });
-dateInput.value = today;
-const button = form.createEl("button", { text: "+ Add", cls: "mod-cta" });
+
+
 
 button.onclick = async () => {
-  const name = nameInput.value.trim();
-  const d = dateInput.value.trim();
-  if (!name) return new Notice("Write a task name");
-  if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return new Notice("Date: 1405-09-06");
+const name = nameInput.value.trim();
+if (!name) return new Notice("Write a task name");
 
   let path = select.value;
   if (path === NEW) {
@@ -197,7 +203,7 @@ button.onclick = async () => {
   toggle();
 
   const emoji = file.basename.match(/\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F]*/u)?.[0];
-  const body_ = `${emoji ? `${emoji} ` : ""}${name}${d ? ` D${d}` : ""}`;
+const body_ = `${emoji ? `${emoji} ` : ""}${name}`;
   let line = 0;
   await app.vault.process(file, text => {
     const base = text.trimEnd();
