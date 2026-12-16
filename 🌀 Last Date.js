@@ -35,7 +35,7 @@ const dayNum = d => {
 };
 const weekday = d =>
   ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(dayNum(d) * 864e5).getUTCDay()];
-const nice = d => `${d.slice(8)} ${months[d.slice(5, 7) - 1]} ${d.slice(0, 4)} - ${weekday(d)}`;
+const nice = d => `${d.slice(8)} ${months[d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 
 const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-persian",
   { year: "numeric", month: "2-digit", day: "2-digit" })
@@ -60,7 +60,7 @@ const setVisual = t => {
   const d = find(t, "D");
   t.visual = t.text.replace(/\s*\b[LD]\d{4}-\d{2}-\d{2}/g, "")
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2")
-    + (d ? ` · ⏳ ${nice(d)}` : "");
+    + (d ? ` · 📅 ${nice(d)}` : "");
 };
 tasks.forEach(setVisual);
 
@@ -252,7 +252,10 @@ const draw = () => {
     cards.push(box);
 
     const head = box.createEl("summary");
-    head.createEl("span", { text: `🗓️ ${nice(d)}`, cls: "date" });
+head.createEl("span", {
+  text: `🌀 ${nice(d)} · ${weekday(d)}`,
+  cls: "date"
+});
     head.createEl("span", { text: `· ${ago(d)}`, cls: "ago" });
     head.createEl("div", { cls: "info", text: `${day.length} tasks` });
 
