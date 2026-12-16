@@ -64,7 +64,8 @@ const setVisual = t => t.visual = t.text
     `🌀 ${d.slice(8)} ${months[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`)
   .replace(/\s*\bD\d{4}-\d{2}-\d{2}/, "")
   .replace(/\bP(\d+)\b/, "🎚️$1")
-  .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
+  .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2")
+  .replace(/\bB([1-5])\b/gi, "📦 $1");
   
 tasks.forEach(setVisual);
 
@@ -203,7 +204,8 @@ const normalizeDates = text => {
     })
     .replace(/\b([dlc])(?=\d)/gi, (_, letter) => letter.toUpperCase())
     .replace(/\b([DL])(\d{4})(\d{2})(\d{2})\b/g,
-      (_, letter, year, month, day) => `${letter}${year}-${month}-${day}`);
+      (_, letter, year, month, day) => `${letter}${year}-${month}-${day}`)
+      .replace(/\bb([1-5])\b/gi, "📦 $1");
 };
 
 // ── افزودن تسک ──
@@ -374,7 +376,7 @@ const taskRow = (t, parent, mv) => {
       const value = input.value.trim();
       if (!value) return new Notice("Task is empty");
       if (value === original.trim()) return draw();
-      save(t, { text: value });
+	save(t, { text: normalizeDates(value) });
     };
     input.onkeydown = e => {
       if (e.isComposing) return;
