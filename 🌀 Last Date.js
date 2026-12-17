@@ -28,19 +28,24 @@ const toGregorian = (jy, jm, jd) => {
   while (gm < 13 && gd > dim[gm]) gd -= dim[gm++];
   return [gy, gm, gd];
 };
+
 const dayNum = d => {
   const [y, m, day] = d.split("-").map(Number);
   const [gy, gm, gd] = toGregorian(y, m, day);
   return Date.UTC(gy, gm - 1, gd) / 864e5;
 };
+
 const weekday = d =>
   ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(dayNum(d) * 864e5).getUTCDay()];
+
 const nice = d => `${d.slice(8)} ${months[d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 
 const p = Object.fromEntries(new Intl.DateTimeFormat("en-US-u-ca-persian",
   { year: "numeric", month: "2-digit", day: "2-digit" })
   .formatToParts(new Date()).map(x => [x.type, x.value]));
+
 const todayNum = dayNum(`${p.year}-${p.month}-${p.day}`);
+
 const ago = d => {
   const n = todayNum - dayNum(d);
   return n === 0 ? "today" : n === 1 ? "yesterday" : n > 1 ? `${n} days ago` : `in ${-n} days`;
@@ -48,6 +53,9 @@ const ago = d => {
 
 const find = (t, key) =>
   t.text.match(new RegExp(`\\b${key}(\\d{4}-\\d{2}-\\d{2})`))?.[1];
+
+const findMastery = t => t.text.match(/\bM([1-4])\b/)?.[1];
+
 const project = t => t.path.split("/").pop().replace(/\.md$/, "");
 
 // پوشه‌ی Blocked (با هر ایموجی) نمایش داده نمی‌شه
@@ -56,80 +64,225 @@ const isBlocked = path => path.split("/").slice(0, -1)
 
 let tasks = dv.pages(`"${ROOT}"`).file.tasks.array()
   .filter(t => find(t, "L") && !isBlocked(t.path));
-const setVisual = t => {
-  const d = find(t, "D");
-  t.visual = t.text.replace(/\s*\b[LD]\d{4}-\d{2}-\d{2}/g, "")
-    .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2")
-    + (d ? ` · 📅 ${nice(d)}` : "");
-};
-tasks.forEach(setVisual);
 
+const setVisual = (t, mode = "L") => {
+  const l = find(t, "L");
+  const d = find(t, "D");
+  const mastery = findMastery(t);
+
+  let visual = t.text
+    .replace(/\s*\b[LD]\d{4}-\d{2}-\d{2}/g, "")
+    .replace(/\s*\bM[1-4]\b/g, "")
+    .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
+
+  if (mode === "L" && mastery)
+    visual += ` · 🎚️ M${mastery}`;
+
+  if (mode === "M" && l)
+    visual += ` · 🌀 ${nice(l)}`;
+
+  if (d)
+    visual += ` · 📅 ${nice(d)}`;
+
+  t.visual = visual;
+};
+
+tasks.forEach(t => setVisual(t));
+
+// ── ظاهر داشبورد ──
 const root = dv.container.createEl("div", { cls: "review-ui" });
+
 root.createEl("style", { text: `
   .review-ui summary { cursor: pointer; }
-  .review-ui .settings { border: 1px dashed var(--background-modifier-border);
-    border-radius: 999px; padding: 8px 16px; font-size: 0.85em;
-    color: var(--text-muted); margin-bottom: 24px; }
+  .review-ui .settings {
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 0.85em;
+    color: var(--text-muted);
+    margin-bottom: 24px;
+  }
   .review-ui .settings[open] { border-radius: 12px; }
-  .review-ui .check { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
-  .review-ui .toolbar { display: flex; flex-wrap: wrap; align-items: center;
-    gap: 8px; margin-bottom: 16px; }
-  .review-ui .pill { border-radius: 999px; padding: 6px 14px; height: auto;
-    font-size: 0.85em; }
-  .review-ui .seg { display: inline-flex; overflow: hidden; border-radius: 999px;
-    border: 1px solid var(--background-modifier-border); }
-  .review-ui .seg button { border: none; box-shadow: none; background: transparent;
-    border-radius: 0; height: auto; padding: 6px 14px; font-size: 0.85em;
-    color: var(--text-muted); }
-  .review-ui .seg button.on { background: var(--interactive-accent);
-    color: var(--text-on-accent); }
-  .review-ui .card { border: 1px solid var(--background-modifier-border);
+  .review-ui .check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+  }
+  .review-ui .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .review-ui .pill {
+    border-radius: 999px;
+    padding: 6px 14px;
+    height: auto;
+    font-size: 0.85em;
+  }
+  .review-ui .seg {
+    display: inline-flex;
+    overflow: hidden;
+    border-radius: 999px;
+    border: 1px solid var(--background-modifier-border);
+  }
+  .review-ui .seg button {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    border-radius: 0;
+    height: auto;
+    padding: 6px 14px;
+    font-size: 0.85em;
+    color: var(--text-muted);
+  }
+  .review-ui .seg button.on {
+    background: var(--interactive-accent);
+    color: var(--text-on-accent);
+  }
+  .review-ui .card {
+    border: 1px solid var(--background-modifier-border);
     border-inline-start: 4px solid var(--interactive-accent);
-    border-radius: 12px; padding: 12px 16px; margin-bottom: 16px;
-    background: var(--background-secondary); }
-  .review-ui .date { font-size: 1.15em; font-weight: 600; color: var(--text-accent); }
-.review-ui .ago { font-size: 0.85em; color: var(--text-muted); margin-inline-start: 8px; }
-  .review-ui .info { font-size: 0.8em; margin-top: 6px; }
-  .review-ui .task { display: flex; flex-wrap: wrap; gap: 10px;
-    align-items: center; padding: 6px 0; }
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 16px;
+    background: var(--background-secondary);
+  }
+  .review-ui .date {
+    font-size: 1.15em;
+    font-weight: 600;
+    color: var(--text-accent);
+  }
+  .review-ui .ago {
+    font-size: 0.85em;
+    color: var(--text-muted);
+    margin-inline-start: 8px;
+  }
+  .review-ui .info {
+    font-size: 0.8em;
+    margin-top: 6px;
+  }
+  .review-ui .task {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 0;
+  }
   .review-ui .task input[type="checkbox"] { flex-shrink: 0; }
-  .review-ui .text { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
+  .review-ui .text {
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
   .review-ui .text p { margin: 0; }
   .review-ui .done { opacity: 0.5; }
-  .review-ui .edit { flex: 1 1 100%; min-height: 40px; font-size: 16px; }
+  .review-ui .edit {
+    flex: 1 1 100%;
+    min-height: 40px;
+    font-size: 16px;
+  }
 `});
 
-// ── فیلتر، سرچ و دکمه‌ها ──
+// ── فیلتر و سرچ ──
 const names = [...new Set(tasks.map(project))].sort();
 const selected = new Set((window.reviewProjects ?? []).filter(n => names.includes(n)));
+
 const filter = root.createEl("details", { cls: "settings" });
 const filterTitle = filter.createEl("summary");
-const search = root.createEl("input", { attr: { type: "search",
-  placeholder: "🔍 Search...", style: "width:100%; margin-bottom:16px;" } });
+
+const search = root.createEl("input", {
+  attr: {
+    type: "search",
+    placeholder: "🔍 Search...",
+    style: "width:100%; margin-bottom:16px;"
+  }
+});
+
 search.oninput = () => draw();
 
+// ── تنظیمات گروه‌بندی و مرتب‌سازی ──
 let cards = [];
+
+let groupBy = window.reviewGroupBy ?? "L";
 let newestFirst = window.reviewNewest ?? false;
+let masteryDescending = window.reviewMasteryDescending ?? false;
+
 const allOpen = () => cards.length > 0 && cards.every(b => b.open);
 
 const toolbar = root.createEl("div", { cls: "toolbar" });
+
 const toggleAll = toolbar.createEl("button", { cls: "pill" });
-const syncToggle = () => toggleAll.setText(allOpen() ? "🔼 Collapse all" : "🔽 Expand all");
+
+const syncToggle = () =>
+  toggleAll.setText(allOpen() ? "🔼 Collapse all" : "🔽 Expand all");
+
 toggleAll.onclick = () => {
   const open = !allOpen();
   cards.forEach(b => b.open = open);
   syncToggle();
 };
 
-const seg = toolbar.createEl("div", { cls: "seg" });
-const oldBtn = seg.createEl("button", { text: "Oldest first" });
-const newBtn = seg.createEl("button", { text: "Newest first" });
+// Grouping buttons
+const groupSeg = toolbar.createEl("div", { cls: "seg" });
+
+const lBtn = groupSeg.createEl("button", { text: "By Last Review" });
+const mBtn = groupSeg.createEl("button", { text: "By Mastery" });
+
+// Sorting buttons
+const sortSeg = toolbar.createEl("div", { cls: "seg" });
+
+const oldBtn = sortSeg.createEl("button");
+const newBtn = sortSeg.createEl("button");
+
 const syncSort = () => {
-  oldBtn.classList.toggle("on", !newestFirst);
-  newBtn.classList.toggle("on", newestFirst);
+  lBtn.classList.toggle("on", groupBy === "L");
+  mBtn.classList.toggle("on", groupBy === "M");
+
+  oldBtn.classList.toggle(
+    "on",
+    groupBy === "L" ? !newestFirst : !masteryDescending
+  );
+
+  newBtn.classList.toggle(
+    "on",
+    groupBy === "L" ? newestFirst : masteryDescending
+  );
+
+  oldBtn.setText(groupBy === "L" ? "Oldest first" : "M1 → M4");
+  newBtn.setText(groupBy === "L" ? "Newest first" : "M4 → M1");
 };
-oldBtn.onclick = () => { newestFirst = window.reviewNewest = false; draw(); };
-newBtn.onclick = () => { newestFirst = window.reviewNewest = true; draw(); };
+
+lBtn.onclick = () => {
+  groupBy = window.reviewGroupBy = "L";
+  draw();
+};
+
+mBtn.onclick = () => {
+  groupBy = window.reviewGroupBy = "M";
+  draw();
+};
+
+oldBtn.onclick = () => {
+  if (groupBy === "L")
+    newestFirst = window.reviewNewest = false;
+  else
+    masteryDescending = window.reviewMasteryDescending = false;
+
+  draw();
+};
+
+newBtn.onclick = () => {
+  if (groupBy === "L")
+    newestFirst = window.reviewNewest = true;
+  else
+    masteryDescending = window.reviewMasteryDescending = true;
+
+  draw();
+};
 
 const body = root.createEl("div");
 
@@ -140,136 +293,270 @@ const save = async (t, patch) => {
   const line = t.line;
 
   if (patch.remove) tasks = tasks.filter(x => x !== t);
+
   if (patch.text) {
     t.text = [patch.text, ...t.text.split("\n").slice(1)].join("\n");
     setVisual(t);
   }
+
   if ("completed" in patch) t.completed = patch.completed;
+
   draw();
 
   try {
     const file = app.vault.getAbstractFileByPath(t.path);
     let ok = false;
+
     await app.vault.process(file, text => {
       const eol = text.includes("\r\n") ? "\r\n" : "\n";
       const lines = text.split(/\r?\n/);
+
       const same = i => lines[i]?.match(re)?.[4].trim() === old;
       const i = same(line) ? line : lines.findIndex((_, n) => same(n));
+
       if (i < 0) return text;
+
       ok = true;
       const m = lines[i].match(re);
+
       if (patch.remove) {
         const indent = s => s.match(/^\s*/)[0].length;
         let end = i + 1;
+
         while (end < lines.length && lines[end].trim()
           && indent(lines[end]) > indent(lines[i])) end++;
+
         lines.splice(i, end - i);
-        tasks = tasks.filter(x => x.path !== t.path || x.line < i || x.line >= end);
-        tasks.forEach(x => { if (x.path === t.path && x.line >= end) x.line -= end - i; });
+
+        tasks = tasks.filter(x =>
+          x.path !== t.path || x.line < i || x.line >= end
+        );
+
+        tasks.forEach(x => {
+          if (x.path === t.path && x.line >= end)
+            x.line -= end - i;
+        });
+
       } else {
-        const mark = "completed" in patch ? (patch.completed ? "x" : " ") : m[2];
+        const mark = "completed" in patch
+          ? (patch.completed ? "x" : " ")
+          : m[2];
+
         lines[i] = `${m[1]}${mark}${m[3]}${patch.text ?? m[4]}${m[5] ?? ""}`;
       }
+
       return lines.join(eol);
     });
+
     if (ok) return patch.remove && draw();
+
     new Notice(`Task not found in ${t.path}`);
+
   } catch (e) {
     new Notice(`Error: ${e.message}`);
   }
+
   app.commands.executeCommandById("dataview:dataview-force-refresh-views");
 };
 
 // ── ردیف تسک ──
 const taskRow = (t, parent) => {
   const el = parent.createEl("div", { cls: "task" });
+
   const check = el.createEl("input", { attr: { type: "checkbox" } });
   check.checked = t.completed;
   check.onchange = () => save(t, { completed: check.checked });
 
-  const label = el.createEl("div", { cls: t.completed ? "text done" : "text",
-    attr: { dir: "auto" } });
+  const label = el.createEl("div", {
+    cls: t.completed ? "text done" : "text",
+    attr: { dir: "auto" }
+  });
+
+  setVisual(t, groupBy);
   dv.api.renderValue(t.visual, label, dv.component, dv.currentFilePath, true);
+
   label.onclick = e => {
     if (!e.target.closest("a"))
-      app.workspace.openLinkText(t.path, "", false, { eState: { line: t.line } });
+      app.workspace.openLinkText(t.path, "", false, {
+        eState: { line: t.line }
+      });
   };
 
   el.createEl("button", { text: "✏️" }).onclick = () => {
     el.empty();
+
     const original = t.text.split("\n")[0];
-    const input = el.createEl("input", { cls: "edit", attr: { type: "text", dir: "auto" } });
+
+    const input = el.createEl("input", {
+      cls: "edit",
+      attr: { type: "text", dir: "auto" }
+    });
+
     input.value = original;
     input.focus();
 
     const commit = () => {
       const value = input.value.trim();
+
       if (!value) return new Notice("Task is empty");
       if (value === original.trim()) return draw();
+
       save(t, { text: value });
     };
+
     input.onkeydown = e => {
       if (e.isComposing) return;
-      if (e.key === "Enter") { e.preventDefault(); commit(); }
-      else if (e.key === "Escape") draw();
+
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (e.key === "Escape") {
+        draw();
+      }
     };
 
-    el.createEl("button", { text: "Save", cls: "mod-cta" }).onclick = commit;
-    el.createEl("button", { text: "Cancel" }).onclick = () => draw();
-    el.createEl("button", { text: "🗑️" }).onclick = () => {
-      if (confirm("Delete this task and its notes?")) save(t, { remove: true });
+    el.createEl("button", {
+      text: "Save",
+      cls: "mod-cta"
+    }).onclick = commit;
+
+    el.createEl("button", {
+      text: "Cancel"
+    }).onclick = () => draw();
+
+    el.createEl("button", {
+      text: "🗑️"
+    }).onclick = () => {
+      if (confirm("Delete this task and its notes?"))
+        save(t, { remove: true });
     };
   };
 };
 
+// ── رسم داشبورد ──
 const draw = () => {
   window.reviewProjects = [...selected];
-  filterTitle.setText(`⚙️ Filter: ${selected.size ? [...selected].join("، ") : "All projects"}`);
+
+  filterTitle.setText(
+    `⚙️ Filter: ${selected.size ? [...selected].join("، ") : "All projects"}`
+  );
+
   body.empty();
   cards = [];
+
   syncSort();
 
   const shown = tasks
-    .filter(t => find(t, "L") && (!selected.size || selected.has(project(t)))
-      && t.text.toLowerCase().includes(search.value.trim().toLowerCase()))
-    .sort((a, b) => find(a, "L").localeCompare(find(b, "L"))
-      || a.path.localeCompare(b.path) || a.line - b.line);
+    .filter(t =>
+      find(t, "L") &&
+      (!selected.size || selected.has(project(t))) &&
+      t.text.toLowerCase().includes(search.value.trim().toLowerCase())
+    )
+    .sort((a, b) =>
+      find(a, "L").localeCompare(find(b, "L")) ||
+      a.path.localeCompare(b.path) ||
+      a.line - b.line
+    );
 
-  body.createEl("div", { text: `Total: ${shown.length} tasks`,
-    attr: { style: "font-weight: 600; margin-bottom: 12px;" } });
+  body.createEl("div", {
+    text: `Total: ${shown.length} tasks`,
+    attr: { style: "font-weight: 600; margin-bottom: 12px;" }
+  });
 
-  const dates = [...new Set(shown.map(t => find(t, "L")))];
-  if (newestFirst) dates.reverse();
+  let groups;
 
-  for (const d of dates) {
-    const day = shown.filter(t => find(t, "L") === d);
+  if (groupBy === "L") {
+    const dates = [...new Set(shown.map(t => find(t, "L")))];
+
+    if (newestFirst) dates.reverse();
+
+    groups = dates.map(d => ({
+      key: `L:${d}`,
+      title: `🌀 ${nice(d)} · ${weekday(d)}`,
+      subtitle: ago(d),
+      tasks: shown.filter(t => find(t, "L") === d)
+    }));
+
+  } else {
+    const masteries = ["1", "2", "3", "4"];
+
+    if (masteryDescending) masteries.reverse();
+
+    groups = masteries
+      .map(mastery => ({
+        key: `M:${mastery}`,
+        title: `🎚️ M${mastery}`,
+        subtitle: "",
+        tasks: shown.filter(t => findMastery(t) === mastery)
+      }))
+      .filter(g => g.tasks.length > 0);
+
+    const unassigned = shown.filter(t => !findMastery(t));
+
+    if (unassigned.length) {
+      groups.push({
+        key: "M:none",
+        title: "Without Mastery",
+        subtitle: "",
+        tasks: unassigned
+      });
+    }
+  }
+
+  for (const group of groups) {
     const box = body.createEl("details", { cls: "card" });
-    box.open = search.value ? true : window.reviewOpen?.[d] ?? true;
+
+    box.open = search.value
+      ? true
+      : window.reviewOpen?.[group.key] ?? true;
+
     box.ontoggle = () => {
-      if (!search.value) (window.reviewOpen ??= {})[d] = box.open;
+      if (!search.value)
+        (window.reviewOpen ??= {})[group.key] = box.open;
+
       syncToggle();
     };
+
     cards.push(box);
 
     const head = box.createEl("summary");
-head.createEl("span", {
-  text: `🌀 ${nice(d)} · ${weekday(d)}`,
-  cls: "date"
-});
-    head.createEl("span", { text: `· ${ago(d)}`, cls: "ago" });
-    head.createEl("div", { cls: "info", text: `${day.length} tasks` });
+
+    head.createEl("span", {
+      text: group.title,
+      cls: "date"
+    });
+
+    if (group.subtitle) {
+      head.createEl("span", {
+        text: `· ${group.subtitle}`,
+        cls: "ago"
+      });
+    }
+
+    head.createEl("div", {
+      cls: "info",
+      text: `${group.tasks.length} tasks`
+    });
 
     const holder = box.createEl("div");
-    day.forEach(t => taskRow(t, holder));
+    group.tasks.forEach(t => taskRow(t, holder));
   }
+
   syncToggle();
 };
 
+// ── فیلتر پروژه‌ها ──
 for (const name of names) {
   const row = filter.createEl("label", { cls: "check" });
-  const check = row.createEl("input", { attr: { type: "checkbox" } });
+
+  const check = row.createEl("input", {
+    attr: { type: "checkbox" }
+  });
+
   check.checked = selected.has(name);
+
   row.createEl("span", { text: name });
+
   check.onchange = () => {
     check.checked ? selected.add(name) : selected.delete(name);
     draw();
