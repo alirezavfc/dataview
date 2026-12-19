@@ -83,7 +83,7 @@ const setVisual = t => {
     .trim();
 
   if (high) visual = `🔶 ${visual}`;
-  if (m) visual += ` 🎚️ ${m}`;
+  if (m) visual += ` 🎚️${m} `;
 
   if (l) {
     visual += ` 🌀 ${l.slice(8)} ${months[Number(l.slice(5, 7)) - 1]} ${l.slice(0, 4)}`;

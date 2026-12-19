@@ -54,7 +54,7 @@ const ago = d => {
 const find = (t, key) =>
   t.text.match(new RegExp(`\\b${key}(\\d{4}-\\d{2}-\\d{2})`))?.[1];
 
-const findMastery = t => t.text.match(/\bM([1-4])\b/)?.[1];
+const findMastery = t => t.text.match(/\bM([1-5])\b/)?.[1];
 
 const project = t => t.path.split("/").pop().replace(/\.md$/, "");
 
@@ -76,7 +76,7 @@ const setVisual = (t, mode = "L") => {
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
 
   if (mode === "L" && mastery)
-    visual += ` · 🎚️ M${mastery}`;
+    visual += ` · 🎚️${mastery}`;
 
   if (mode === "M" && l)
     visual += ` · 🌀 ${nice(l)}`;
@@ -478,7 +478,7 @@ const draw = () => {
     }));
 
   } else {
-    const masteries = ["1", "2", "3", "4"];
+    const masteries = ["1", "2", "3", "4", "5"];
 
     if (masteryDescending) masteries.reverse();
 
