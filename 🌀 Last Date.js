@@ -72,7 +72,7 @@ const setVisual = (t, mode = "L") => {
 
   let visual = t.text
     .replace(/\s*\b[LD]\d{4}-\d{2}-\d{2}/g, "")
-    .replace(/\s*\bM[1-4]\b/g, "")
+    .replace(/\s*\bM[1-5]\b/g, "")
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
 
   if (mode === "L" && mastery)
@@ -252,8 +252,8 @@ const syncSort = () => {
     groupBy === "L" ? newestFirst : masteryDescending
   );
 
-  oldBtn.setText(groupBy === "L" ? "Oldest first" : "M1 → M4");
-  newBtn.setText(groupBy === "L" ? "Newest first" : "M4 → M1");
+  oldBtn.setText(groupBy === "L" ? "Oldest first" : "M1 → M5");
+  newBtn.setText(groupBy === "L" ? "Newest first" : "M5 → M1");
 };
 
 lBtn.onclick = () => {
