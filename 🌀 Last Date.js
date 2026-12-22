@@ -62,8 +62,9 @@ const project = t => t.path.split("/").pop().replace(/\.md$/, "");
 const isBlocked = path => path.split("/").slice(0, -1)
   .some(s => s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() === "blocked");
 
+// تمام تسک‌ها به‌جز پروژه‌های Blocked
 let tasks = dv.pages(`"${ROOT}"`).file.tasks.array()
-  .filter(t => find(t, "L") && !isBlocked(t.path));
+  .filter(t => !isBlocked(t.path));
 
 const setVisual = (t, mode = "L") => {
   const l = find(t, "L");
@@ -75,24 +76,22 @@ const setVisual = (t, mode = "L") => {
     .replace(/\s*\bM[1-5]\b/g, "")
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
 
-	if (mode === "L" && mastery)
-	  visual += ` · 🎚️${mastery}`;
-	
-	if (mode === "M" && l)
-	  visual += ` · 🌀 ${nice(l)}`;
-	
-	if (mode === "Project") {
-	  if (l) visual += ` · 🌀 ${nice(l)}`;
-	  if (mastery) visual += ` · 🎚️${mastery}`;
-	}
+  if (mode === "L" && mastery)
+    visual += ` · 🎚️${mastery}`;
+
+  if (mode === "M" && l)
+    visual += ` · 🌀 ${nice(l)}`;
+
+  if (mode === "Project") {
+    if (l) visual += ` · 🌀 ${nice(l)}`;
+    if (mastery) visual += ` · 🎚️${mastery}`;
+  }
 
   if (d)
     visual += ` · 📅 ${nice(d)}`;
 
   t.visual = visual;
 };
-
-tasks.forEach(t => setVisual(t));
 
 // ── ظاهر داشبورد ──
 const root = dv.container.createEl("div", { cls: "review-ui" });
@@ -191,10 +190,10 @@ root.createEl("style", { text: `
     font-size: 16px;
   }
   .review-ui .view-select {
-  border-radius: 999px;
-  padding: 6px 14px;
-  height: auto;
-  font-size: 0.85em;
+    border-radius: 999px;
+    padding: 6px 14px;
+    height: auto;
+    font-size: 0.85em;
   }
 `});
 
@@ -215,7 +214,6 @@ const search = root.createEl("input", {
 
 search.oninput = () => draw();
 
-// ── تنظیمات گروه‌بندی و مرتب‌سازی ──
 // ── تنظیمات گروه‌بندی و مرتب‌سازی ──
 let cards = [];
 
@@ -464,17 +462,36 @@ const draw = () => {
 
   syncSort();
 
-  const shown = tasks
+  // فیلتر پروژه و جستجو
+  const filtered = tasks
     .filter(t =>
-      find(t, "L") &&
       (!selected.size || selected.has(project(t))) &&
       t.text.toLowerCase().includes(search.value.trim().toLowerCase())
-    )
-    .sort((a, b) =>
-      find(a, "L").localeCompare(find(b, "L")) ||
-      a.path.localeCompare(b.path) ||
-      a.line - b.line
     );
+
+  // فیلتر اختصاصی هر حالت نمایش
+  const shown = filtered.filter(t => {
+    if (groupBy === "L") return !!find(t, "L");
+    if (groupBy === "M") return !!findMastery(t);
+    return true;
+  });
+
+  // مرتب‌سازی
+  shown.sort((a, b) => {
+    if (groupBy === "L") {
+      return find(a, "L").localeCompare(find(b, "L")) ||
+        a.path.localeCompare(b.path) ||
+        a.line - b.line;
+    }
+
+    if (groupBy === "M") {
+      return (findMastery(a) || "").localeCompare(findMastery(b) || "") ||
+        a.path.localeCompare(b.path) ||
+        a.line - b.line;
+    }
+
+    return a.path.localeCompare(b.path) || a.line - b.line;
+  });
 
   body.createEl("div", {
     text: `Total: ${shown.length} tasks`,
@@ -483,53 +500,42 @@ const draw = () => {
 
   let groups;
 
-if (groupBy === "L") {
-  const dates = [...new Set(shown.map(t => find(t, "L")))];
+  if (groupBy === "L") {
+    const dates = [...new Set(shown.map(t => find(t, "L")))];
 
-  if (newestFirst) dates.reverse();
+    if (newestFirst) dates.reverse();
 
-  groups = dates.map(d => ({
-    key: `L:${d}`,
-    title: `🌀 ${nice(d)} · ${weekday(d)}`,
-    subtitle: ago(d),
-    tasks: shown.filter(t => find(t, "L") === d)
-  }));
+    groups = dates.map(d => ({
+      key: `L:${d}`,
+      title: `🌀 ${nice(d)} · ${weekday(d)}`,
+      subtitle: ago(d),
+      tasks: shown.filter(t => find(t, "L") === d)
+    }));
 
-} else if (groupBy === "M") {
-  const masteries = ["1", "2", "3", "4", "5"];
+  } else if (groupBy === "M") {
+    const masteries = ["1", "2", "3", "4", "5"];
 
-  if (masteryDescending) masteries.reverse();
+    if (masteryDescending) masteries.reverse();
 
-  groups = masteries
-    .map(mastery => ({
-      key: `M:${mastery}`,
-      title: `🎚️ M${mastery}`,
-      subtitle: "",
-      tasks: shown.filter(t => findMastery(t) === mastery)
-    }))
-    .filter(g => g.tasks.length > 0);
+    groups = masteries
+      .map(mastery => ({
+        key: `M:${mastery}`,
+        title: `🎚️ M${mastery}`,
+        subtitle: "",
+        tasks: shown.filter(t => findMastery(t) === mastery)
+      }))
+      .filter(g => g.tasks.length > 0);
 
-  const unassigned = shown.filter(t => !findMastery(t));
-
-  if (unassigned.length) {
-    groups.push({
-      key: "M:none",
-      title: "Without Mastery",
-      subtitle: "",
-      tasks: unassigned
-    });
+  } else {
+    groups = names
+      .map(name => ({
+        key: `Project:${name}`,
+        title: `📁 ${name}`,
+        subtitle: "",
+        tasks: shown.filter(t => project(t) === name)
+      }))
+      .filter(g => g.tasks.length > 0);
   }
-
-} else {
-  groups = names
-    .map(name => ({
-      key: `Project:${name}`,
-      title: `📁 ${name}`,
-      subtitle: "",
-      tasks: shown.filter(t => project(t) === name)
-    }))
-    .filter(g => g.tasks.length > 0);
-}
 
   for (const group of groups) {
     const box = body.createEl("details", { cls: "card" });
