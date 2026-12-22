@@ -75,11 +75,16 @@ const setVisual = (t, mode = "L") => {
     .replace(/\s*\bM[1-5]\b/g, "")
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
 
-  if (mode === "L" && mastery)
-    visual += ` · 🎚️${mastery}`;
-
-  if (mode === "M" && l)
-    visual += ` · 🌀 ${nice(l)}`;
+	if (mode === "L" && mastery)
+	  visual += ` · 🎚️${mastery}`;
+	
+	if (mode === "M" && l)
+	  visual += ` · 🌀 ${nice(l)}`;
+	
+	if (mode === "Project") {
+	  if (l) visual += ` · 🌀 ${nice(l)}`;
+	  if (mastery) visual += ` · 🎚️${mastery}`;
+	}
 
   if (d)
     visual += ` · 📅 ${nice(d)}`;
@@ -185,6 +190,12 @@ root.createEl("style", { text: `
     min-height: 40px;
     font-size: 16px;
   }
+  .review-ui .view-select {
+  border-radius: 999px;
+  padding: 6px 14px;
+  height: auto;
+  font-size: 0.85em;
+  }
 `});
 
 // ── فیلتر و سرچ ──
@@ -204,6 +215,7 @@ const search = root.createEl("input", {
 
 search.oninput = () => draw();
 
+// ── تنظیمات گروه‌بندی و مرتب‌سازی ──
 // ── تنظیمات گروه‌بندی و مرتب‌سازی ──
 let cards = [];
 
@@ -226,11 +238,28 @@ toggleAll.onclick = () => {
   syncToggle();
 };
 
-// Grouping buttons
-const groupSeg = toolbar.createEl("div", { cls: "seg" });
+// View dropdown
+const viewSelect = toolbar.createEl("select", {
+  cls: "view-select"
+});
 
-const lBtn = groupSeg.createEl("button", { text: "By Last Review" });
-const mBtn = groupSeg.createEl("button", { text: "By Mastery" });
+[
+  ["L", "By Last Review"],
+  ["M", "By Mastery"],
+  ["Project", "By Project"]
+].forEach(([value, label]) => {
+  viewSelect.createEl("option", {
+    text: label,
+    attr: { value }
+  });
+});
+
+viewSelect.value = groupBy;
+
+viewSelect.onchange = () => {
+  groupBy = window.reviewGroupBy = viewSelect.value;
+  draw();
+};
 
 // Sorting buttons
 const sortSeg = toolbar.createEl("div", { cls: "seg" });
@@ -239,8 +268,7 @@ const oldBtn = sortSeg.createEl("button");
 const newBtn = sortSeg.createEl("button");
 
 const syncSort = () => {
-  lBtn.classList.toggle("on", groupBy === "L");
-  mBtn.classList.toggle("on", groupBy === "M");
+  sortSeg.style.display = groupBy === "Project" ? "none" : "inline-flex";
 
   oldBtn.classList.toggle(
     "on",
@@ -254,16 +282,6 @@ const syncSort = () => {
 
   oldBtn.setText(groupBy === "L" ? "Oldest first" : "M1 → M5");
   newBtn.setText(groupBy === "L" ? "Newest first" : "M5 → M1");
-};
-
-lBtn.onclick = () => {
-  groupBy = window.reviewGroupBy = "L";
-  draw();
-};
-
-mBtn.onclick = () => {
-  groupBy = window.reviewGroupBy = "M";
-  draw();
 };
 
 oldBtn.onclick = () => {
@@ -465,43 +483,53 @@ const draw = () => {
 
   let groups;
 
-  if (groupBy === "L") {
-    const dates = [...new Set(shown.map(t => find(t, "L")))];
+if (groupBy === "L") {
+  const dates = [...new Set(shown.map(t => find(t, "L")))];
 
-    if (newestFirst) dates.reverse();
+  if (newestFirst) dates.reverse();
 
-    groups = dates.map(d => ({
-      key: `L:${d}`,
-      title: `🌀 ${nice(d)} · ${weekday(d)}`,
-      subtitle: ago(d),
-      tasks: shown.filter(t => find(t, "L") === d)
-    }));
+  groups = dates.map(d => ({
+    key: `L:${d}`,
+    title: `🌀 ${nice(d)} · ${weekday(d)}`,
+    subtitle: ago(d),
+    tasks: shown.filter(t => find(t, "L") === d)
+  }));
 
-  } else {
-    const masteries = ["1", "2", "3", "4", "5"];
+} else if (groupBy === "M") {
+  const masteries = ["1", "2", "3", "4", "5"];
 
-    if (masteryDescending) masteries.reverse();
+  if (masteryDescending) masteries.reverse();
 
-    groups = masteries
-      .map(mastery => ({
-        key: `M:${mastery}`,
-        title: `🎚️ M${mastery}`,
-        subtitle: "",
-        tasks: shown.filter(t => findMastery(t) === mastery)
-      }))
-      .filter(g => g.tasks.length > 0);
+  groups = masteries
+    .map(mastery => ({
+      key: `M:${mastery}`,
+      title: `🎚️ M${mastery}`,
+      subtitle: "",
+      tasks: shown.filter(t => findMastery(t) === mastery)
+    }))
+    .filter(g => g.tasks.length > 0);
 
-    const unassigned = shown.filter(t => !findMastery(t));
+  const unassigned = shown.filter(t => !findMastery(t));
 
-    if (unassigned.length) {
-      groups.push({
-        key: "M:none",
-        title: "Without Mastery",
-        subtitle: "",
-        tasks: unassigned
-      });
-    }
+  if (unassigned.length) {
+    groups.push({
+      key: "M:none",
+      title: "Without Mastery",
+      subtitle: "",
+      tasks: unassigned
+    });
   }
+
+} else {
+  groups = names
+    .map(name => ({
+      key: `Project:${name}`,
+      title: `📁 ${name}`,
+      subtitle: "",
+      tasks: shown.filter(t => project(t) === name)
+    }))
+    .filter(g => g.tasks.length > 0);
+}
 
   for (const group of groups) {
     const box = body.createEl("details", { cls: "card" });
