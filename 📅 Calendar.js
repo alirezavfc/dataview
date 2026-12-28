@@ -1,4 +1,3 @@
-
 const ROOT = "☕/Projects";
 const DEFAULT = `${ROOT}/_ 🎪 Other.md`;
 const MILESTONE_PATH = "☕/🚩 Milestone.md";
@@ -52,6 +51,16 @@ const todayNum = dayNum(today);
 const date = t => t.text.match(/\bD(\d{4}-\d{2}-\d{2})/)?.[1];
 const project = t => t.path.split("/").pop().replace(/\.md$/, "");
 
+// ضریب تسک: x3 یعنی ۳ برابر حساب بشه (هر عدد بزرگ‌تر از 0)
+const UNIT = "🧺";
+const weightOf = t => {
+  const v = parseFloat(t.text.match(/\bx(\d+(?:\.\d+)?)\b/i)?.[1]);
+  return v > 0 ? v : 1;
+};
+const num = n => +n.toFixed(2);
+const sum = list => num(list.reduce((s, t) => s + weightOf(t), 0));
+const fixX = s => s.replace(/\bx(?=\d)/gi, "X");
+
 const color = n =>
   n <= 25 ? "var(--text-normal)" :
   n <= 50 ? "red" :
@@ -78,11 +87,15 @@ const setVisual = t => {
     .replace(/\s*\bD\d{4}-\d{2}-\d{2}\b/i, "")
     .replace(/\bH\b/gi, "")
     .replace(/\bM[1-5]\b/gi, "")
+    .replace(/\bx\d+(?:\.\d+)?\b/gi, "")
     .replace(/\bL\d{4}-\d{2}-\d{2}\b/gi, "")
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/gi, "")
     .trim();
 
   if (high) visual = `🔶 ${visual}`;
+  const xm = parseFloat(text.match(/\bx(\d+(?:\.\d+)?)\b/i)?.[1]);
+  if (xm > 0) visual += ` ${UNIT}${num(xm)}`;
+
   if (m) visual += ` 🎚️${m} `;
 
   if (l) {
@@ -342,7 +355,7 @@ const normalizeDates = text => {
       }
     })
     .replace(/\bh\b/gi, "H")
-    .replace(/\b([dlcm])(?=\d)/gi, (_, letter) => letter.toUpperCase())
+    .replace(/\b([dlcmx])(?=\d)/gi, (_, letter) => letter.toUpperCase())
     .replace(/\b([DL])(\d{4})(\d{2})(\d{2})\b/g,
       (_, letter, year, month, day) => `${letter}${year}-${month}-${day}`);
 };
@@ -741,8 +754,9 @@ const taskRow = (t, parent, mv) => {
 const card = (title, items, open, grouped, extra = "", sortable = false,
   badge = "", dayMilestones = [], milestoneDate = null) => {
 
-  const left = items.filter(t => !t.completed).length;
-  const percent = items.length ? Math.floor((items.length - left) / items.length * 100) : 0;
+  const total = sum(items);
+  const left = sum(items.filter(t => !t.completed));
+  const percent = total ? Math.floor((total - left) / total * 100) : 0;
 
   const box = body.createEl("details", { cls: `card ${extra}` });
   box.open = search.value ? true : window.todayOpen?.[title] ?? open;
@@ -820,7 +834,7 @@ const card = (title, items, open, grouped, extra = "", sortable = false,
   if (items.length) {
     const info = head.createEl("div", { cls: "info" });
 
-    info.createEl("span", { text: `${left} of ${items.length} left` });
+    info.createEl("span", { text: `${left} of ${total} left` });
 
     info.createEl("span", {
       text: `${percent}%`,
@@ -852,7 +866,7 @@ const card = (title, items, open, grouped, extra = "", sortable = false,
 
     box.createEl("div", {
       cls: "label",
-      text: `${name} · ${list.filter(t => !t.completed).length}`
+      text: `${name} · ${sum(list.filter(t => !t.completed))}`
     });
 
     render(list);

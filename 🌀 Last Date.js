@@ -58,6 +58,16 @@ const findMastery = t => t.text.match(/\bM([1-5])\b/)?.[1];
 
 const project = t => t.path.split("/").pop().replace(/\.md$/, "");
 
+// ضریب تسک: x3 یعنی ۳ برابر حساب بشه (هر عدد بزرگ‌تر از 0)
+const UNIT = "🧺";
+const weightOf = t => {
+  const v = parseFloat(t.text.match(/\bx(\d+(?:\.\d+)?)\b/i)?.[1]);
+  return v > 0 ? v : 1;
+};
+const num = n => +n.toFixed(2);
+const sum = list => num(list.reduce((s, t) => s + weightOf(t), 0));
+const fixX = s => s.replace(/\bx(?=\d)/gi, "X");
+
 // پوشه‌ی Blocked (با هر ایموجی) نمایش داده نمی‌شه
 const isBlocked = path => path.split("/").slice(0, -1)
   .some(s => s.replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() === "blocked");
@@ -74,7 +84,11 @@ const setVisual = (t, mode = "L") => {
   let visual = t.text
     .replace(/\s*\b[LD]\d{4}-\d{2}-\d{2}/g, "")
     .replace(/\s*\bM[1-5]\b/g, "")
+    .replace(/\s*\bx\d+(?:\.\d+)?\b/gi, "")
     .replace(/\bC([01]\d|2[0-3])([0-5]\d)\b/, "🕰️$1:$2");
+
+  const xm = parseFloat(t.text.match(/\bx(\d+(?:\.\d+)?)\b/i)?.[1]);
+  if (xm > 0) visual += ` · ${UNIT}${num(xm)}`;
 
   if (mode === "L" && mastery)
     visual += ` · 🎚️${mastery}`;
@@ -304,6 +318,7 @@ const body = root.createEl("div");
 
 // ── ذخیره: اول صفحه، بعد فایل ──
 const save = async (t, patch) => {
+  if (patch.text) patch.text = fixX(patch.text);
   const re = /^(.*?[-*+] \[)(.)(\] )(.*?)(\s\^[\w-]+)?\s*$/;
   const old = t.text.split("\n")[0].trim();
   const line = t.line;
@@ -494,7 +509,7 @@ const draw = () => {
   });
 
   body.createEl("div", {
-    text: `Total: ${shown.length} tasks`,
+    text: `Total: ${sum(shown)}`,
     attr: { style: "font-weight: 600; margin-bottom: 12px;" }
   });
 
@@ -569,7 +584,7 @@ const draw = () => {
 
     head.createEl("div", {
       cls: "info",
-      text: `${group.tasks.length} tasks`
+      text: `${sum(group.tasks)}`
     });
 
     const holder = box.createEl("div");
