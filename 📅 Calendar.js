@@ -155,14 +155,28 @@ const ORDER_PATH = "☕/📋 Order.md";
 
 const key = t => `${t.path}::${t.text.split("\n")[0].trim()}`;
 let order = [];
+let projectOrder = {};   // ترتیب پروژه‌ها برای هر تاریخ (بلوک دوم فایل Order)
+
+const parseList = s => {
+  try { const v = JSON.parse(s ?? "[]"); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+};
+
+const parseProjects = s => {
+  try {
+    const v = JSON.parse(s ?? "{}");
+    if (Array.isArray(v)) return { "*": v };
+    return v && typeof v === "object" ? v : {};
+  } catch (e) { return {}; }
+};
 
 try {
   const f = ORDER_PATH && app.vault.getAbstractFileByPath(ORDER_PATH);
   const txt = f ? await app.vault.read(f) : "";
-  order = JSON.parse(txt.match(/```json\r?\n([\s\S]*?)\r?\n```/)?.[1] ?? "[]");
-} catch (e) { order = []; }
-
-if (!Array.isArray(order)) order = [];
+  const blocks = [...txt.matchAll(/```json\r?\n([\s\S]*?)\r?\n```/g)].map(m => m[1]);
+  order = parseList(blocks[0]);
+  projectOrder = parseProjects(blocks[1]);
+} catch (e) {}
 if (!ORDER_PATH) new Notice("Folder '🎯 Today' not found: manual order won't be saved");
 
 const isNear = x => {
@@ -174,10 +188,17 @@ const isNear = x => {
 const saveOrder = async () => {
   const live = new Set(tasks.filter(isNear).map(key));
   order = order.filter(k => live.has(k));
+  // ترتیب تاریخ‌های گذشته دیگه لازم نیست
+  for (const k of Object.keys(projectOrder))
+    if (/^\d{4}-\d{2}-\d{2}$/.test(k) && dayNum(k) < todayNum) delete projectOrder[k];
+    const alive = new Set(tasks.map(project));
+  for (const k of Object.keys(projectOrder))
+    projectOrder[k] = projectOrder[k].filter(n => alive.has(n));
   if (!ORDER_PATH) return;
 
   const text = "# Tasks Order\n\nWritten by 📅 Calendar.md. Don't edit by hand.\n\n```json\n"
-    + JSON.stringify(order, null, 1) + "\n```\n";
+    + JSON.stringify(order, null, 1) + "\n```\n\n# Projects Order\n\n```json\n"
+    + JSON.stringify(projectOrder, null, 1) + "\n```\n";
 
   try {
     const f = app.vault.getAbstractFileByPath(ORDER_PATH);
@@ -189,6 +210,21 @@ const saveOrder = async () => {
 const sortToday = list => {
   const pos = new Map(order.map((k, i) => [k, i]));
   return [...list].sort((a, b) => (pos.get(key(a)) ?? 1e9) - (pos.get(key(b)) ?? 1e9));
+};
+
+const sortProjects = (list, dateKey) => {
+  const saved = projectOrder[dateKey] ?? projectOrder["*"] ?? [];
+  const pos = new Map(saved.map((n, i) => [n, i]));
+  return [...list].sort((a, b) =>
+    (pos.get(a) ?? 1e9) - (pos.get(b) ?? 1e9) || a.localeCompare(b));
+};
+
+const moveProject = (dateKey, name, neighbor, after) => {
+  const all = sortProjects([...new Set(tasks.map(project))], dateKey).filter(n => n !== name);
+  all.splice(all.indexOf(neighbor) + (after ? 1 : 0), 0, name);
+  projectOrder[dateKey] = all;
+  draw();
+  saveOrder();
 };
 
 const move = (t, other) => {
@@ -238,6 +274,8 @@ root.createEl("style", { text: `
   .today-ui .fill { height: 100%; }
   .today-ui .label { font-size: 0.85em; opacity: 0.7; margin-top: 14px;
     padding-bottom: 4px; border-bottom: 1px solid var(--background-modifier-border); }
+  .today-ui .label { display: flex; align-items: center; gap: 6px; }
+  .today-ui .label span { flex: 1; }
   .today-ui .task { display: flex; flex-wrap: wrap; gap: 10px;
     align-items: center; padding: 6px 8px; border-radius: 7px; }
   .today-ui .task.high { background: rgba(245, 215, 110, 0.22); }
@@ -861,16 +899,24 @@ const card = (title, items, open, grouped, extra = "", sortable = false,
     return;
   }
 
-  for (const name of [...new Set(items.map(project))].sort()) {
+  const dateKey = milestoneDate ?? "nodate";
+  const groupNames = sortProjects([...new Set(items.map(project))], dateKey);
+
+  groupNames.forEach((name, gi) => {
     const list = items.filter(t => project(t) === name);
 
-    box.createEl("div", {
-      cls: "label",
-      text: `${name} · ${sum(list.filter(t => !t.completed))}`
-    });
+    const label = box.createEl("div", { cls: "label" });
+    label.createEl("span", { text: `${name} · ${sum(list.filter(t => !t.completed))}` });
+
+    const up = label.createEl("button", { text: "▲", cls: "mv" });
+    const down = label.createEl("button", { text: "▼", cls: "mv" });
+    up.disabled = gi === 0;
+    down.disabled = gi === groupNames.length - 1;
+    if (gi > 0) up.onclick = () => moveProject(dateKey, name, groupNames[gi - 1], false);
+    if (gi < groupNames.length - 1) down.onclick = () => moveProject(dateKey, name, groupNames[gi + 1], true);
 
     render(list);
-  }
+  });
 };
 
 const draw = () => {

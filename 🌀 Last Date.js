@@ -76,6 +76,68 @@ const isBlocked = path => path.split("/").slice(0, -1)
 let tasks = dv.pages(`"${ROOT}"`).file.tasks.array()
   .filter(t => !isBlocked(t.path));
 
+// ── ترتیب پروژه‌ها (در فایل Order، زیر کلید "review"؛ Calendar دستش نمی‌زنه) ──
+const ORDER_PATH = "☕/📋 Order.md";
+const ORDER_RE = /```json\r?\n([\s\S]*?)\r?\n```/g;
+
+const parseList = s => {
+  try { const v = JSON.parse(s ?? "[]"); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+};
+const parseProjects = s => {
+  try {
+    const v = JSON.parse(s ?? "{}");
+    if (Array.isArray(v)) return { "*": v };
+    return v && typeof v === "object" ? v : {};
+  } catch (e) { return {}; }
+};
+const buildOrder = (list, projects) =>
+  "# Tasks Order\n\nWritten by 📅 Calendar.md. Don't edit by hand.\n\n```json\n"
+  + JSON.stringify(list, null, 1) + "\n```\n\n# Projects Order\n\n```json\n"
+  + JSON.stringify(projects, null, 1) + "\n```\n";
+
+let projectOrder = {};
+try {
+  const f = app.vault.getAbstractFileByPath(ORDER_PATH);
+  const txt = f ? await app.vault.read(f) : "";
+  projectOrder = parseProjects([...txt.matchAll(ORDER_RE)].map(m => m[1])[1]);
+} catch (e) {}
+
+const sortProjects = list => {
+  const saved = projectOrder.review ?? projectOrder["*"] ?? [];
+  const pos = new Map(saved.map((n, i) => [n, i]));
+  return [...list].sort((a, b) =>
+    (pos.get(a) ?? 1e9) - (pos.get(b) ?? 1e9) || a.localeCompare(b));
+};
+
+const saveProjectOrder = async () => {
+  try {
+    const alive = new Set(tasks.map(project));
+    const mine = (projectOrder.review ?? []).filter(n => alive.has(n));
+    projectOrder.review = mine;
+
+    const f = app.vault.getAbstractFileByPath(ORDER_PATH);
+    if (f) {
+      await app.vault.process(f, txt => {
+        const b = [...txt.matchAll(ORDER_RE)].map(m => m[1]);
+        const projects = parseProjects(b[1]);
+        projects.review = mine;
+        return buildOrder(parseList(b[0]), projects);
+      });
+    } else {
+      await app.vault.create(ORDER_PATH, buildOrder([], { review: mine }));
+    }
+  } catch (e) { new Notice(`Order not saved: ${e.message}`); }
+};
+
+const moveProject = (name, neighbor, after) => {
+  const all = sortProjects(names).filter(n => n !== name);
+  all.splice(all.indexOf(neighbor) + (after ? 1 : 0), 0, name);
+  projectOrder.review = all;
+  draw();
+  saveProjectOrder();
+};
+
 const setVisual = (t, mode = "L") => {
   const l = find(t, "L");
   const d = find(t, "D");
@@ -202,6 +264,12 @@ root.createEl("style", { text: `
     flex: 1 1 100%;
     min-height: 40px;
     font-size: 16px;
+  }
+  .review-ui .mv {
+    height: auto;
+    padding: 2px 8px;
+    font-size: 0.75em;
+    margin-inline-start: 6px;
   }
   .review-ui .view-select {
     border-radius: 999px;
@@ -542,8 +610,9 @@ const draw = () => {
       .filter(g => g.tasks.length > 0);
 
   } else {
-    groups = names
+    groups = sortProjects(names)
       .map(name => ({
+        name,
         key: `Project:${name}`,
         title: `📁 ${name}`,
         subtitle: "",
@@ -574,6 +643,21 @@ const draw = () => {
       text: group.title,
       cls: "date"
     });
+
+    if (groupBy === "Project") {
+      const i = groups.indexOf(group);
+      const mk = (text, target, after) => {
+        const b = head.createEl("button", { text, cls: "mv" });
+        b.disabled = !target;
+        if (target) b.onclick = e => {
+          e.preventDefault();
+          e.stopPropagation();
+          moveProject(group.name, target.name, after);
+        };
+      };
+      mk("▲", groups[i - 1], false);
+      mk("▼", groups[i + 1], true);
+    }
 
     if (group.subtitle) {
       head.createEl("span", {
